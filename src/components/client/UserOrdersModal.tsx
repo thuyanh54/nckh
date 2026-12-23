@@ -60,7 +60,7 @@ export const UserOrdersModal: React.FC<UserOrdersModalProps> = ({
             overflowX: 'auto',
           }}
         >
-          {['Tất cả', 'Chờ xác nhận', 'Đang giao', 'Đã hoàn thành'].map((tab) => (
+          {['Tất cả', 'Chờ xác nhận', 'Đang giao', 'Đã hoàn thành', 'Đã hủy'].map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -99,6 +99,8 @@ export const UserOrdersModal: React.FC<UserOrdersModalProps> = ({
                         ? 'status-pending'
                         : order.status === 'Đang giao'
                         ? 'status-shipping'
+                        : order.status === 'Đã hủy'
+                        ? 'status-cancelled'
                         : 'status-done'
                     }`}
                   >

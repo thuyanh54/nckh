@@ -1021,6 +1021,9 @@
 }
 
 /* Product Detail Modal */
+.toast {
+  z-index: 120;
+}
 .modal-detail-overlay {
   position: fixed;
   inset: 0;
@@ -1378,6 +1381,10 @@
 .status-shipping {
   background: #e1effc;
   color: #1f649c;
+}
+.status-cancelled {
+  background: #fbe6e3;
+  color: #b03a2e;
 }
 .status-done {
   background: #e4f5e2;

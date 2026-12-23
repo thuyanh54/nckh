@@ -72,6 +72,9 @@ import {
   vouchers,
 } from './data/mockData'
 
+import { fetchRecommendations } from './api/pricing'
+import type { Recommendation } from './api/pricing'
+
 // Client Components
 import { ClientHeader } from './components/client/ClientHeader'
 import { StoreHome } from './components/client/StoreHome'
@@ -133,13 +136,7 @@ function App() {
   const [viewMode, setViewMode] = useState<'client' | 'admin'>('client')
 
   // Shared store state
-  const [items, setItems] = useState<Product[]>(() => {
-    const existing = stored<Product[]>('shopmart-products', seedProducts)
-    if (!existing || existing.length < seedProducts.length) {
-      return seedProducts
-    }
-    return existing
-  })
+  const [items, setItems] = useState<Product[]>(() => stored('shopmart-products', seedProducts))
   const [orders, setOrders] = useState<Order[]>(() => {
     const existing = stored<Order[]>('shopmart-orders', seedOrders)
     return existing.map((o) =>
@@ -191,6 +188,8 @@ function App() {
     })
   )
 
+  const [recommendations, setRecommendations] = useState<Record<string, Recommendation>>({})
+
   // Client UI state
   const [clientPage, setClientPage] = useState<ClientPage>('home')
   const [clientSearchQuery, setClientSearchQuery] = useState('')
@@ -200,9 +199,17 @@ function App() {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false)
   const [checkoutVoucher, setCheckoutVoucher] = useState<typeof vouchers[0] | null>(null)
   const [lastPlacedOrder, setLastPlacedOrder] = useState<Order | null>(null)
+  const [buyNowItem, setBuyNowItem] = useState<CartItem | null>(null)
+  const [guestOrderIds, setGuestOrderIds] = useState<string[]>([])
   const [isAuthOpen, setIsAuthOpen] = useState(false)
   const [isOrdersOpen, setIsOrdersOpen] = useState(false)
   const [isWishlistOpen, setIsWishlistOpen] = useState(false)
+
+  useEffect(() => {
+    fetchRecommendations()
+      .then(setRecommendations)
+      .catch(() => setToast('Không kết nối được API định giá'))
+  }, [])
 
   // LocalStorage sync effects
   useEffect(() => {
@@ -257,39 +264,28 @@ function App() {
     [items, query, category, stock]
   )
 
-  // Dynamic pricing calculation
-  const suggested = (p: Product) => {
-    if (!settings.dynamicPricing) return p.current
-    const calculated =
-      p.base * (1 + (season * demand * (p.stock < 8 ? inventory * 0.95 : inventory) - 1) * sensitivity)
-    return Math.max(settings.minPrice, Math.min(p.base * (1 + settings.maxIncrease / 100), calculated))
+  // Prices come from the V4-G model API
+  const modelPrice = (p: Product, rules: SettingsData) => {
+    const rec = recommendations[p.id]
+    return rules.dynamicPricing && rec ? Math.max(rules.minPrice, rec.price) : p.current
   }
+  const suggested = (p: Product) => modelPrice(p, settings)
 
-  const applyAutomaticPrices = (rules: SettingsData, factors: PricingFactors) => {
-    if (!rules.autoUpdate || !rules.dynamicPricing) return
-    setItems((current: Product[]) =>
-      current.map((product) => {
-        const stockFactor = product.stock < 8 ? factors.inventory * 0.95 : factors.inventory
-        const calculated =
-          product.base * (1 + (factors.season * factors.demand * stockFactor - 1) * factors.sensitivity)
-        const ceiling = product.base * (1 + rules.maxIncrease / 100)
-        return { ...product, current: Math.max(rules.minPrice, Math.min(ceiling, calculated)) }
-      })
-    )
+  const applyAutomaticPrices = (rules: SettingsData) => {
+    if (!rules.autoUpdate) return
+    setItems((current) => current.map((p) => ({ ...p, current: modelPrice(p, rules) })))
   }
 
   const updateFactors = (change: Partial<PricingFactors>) => {
-    const factors = { season, demand, inventory, sensitivity, ...change }
     if (change.season !== undefined) setSeason(change.season)
     if (change.demand !== undefined) setDemand(change.demand)
     if (change.inventory !== undefined) setInventory(change.inventory)
     if (change.sensitivity !== undefined) setSensitivity(change.sensitivity)
-    applyAutomaticPrices(settings, factors)
   }
 
   const updateSettings = (next: SettingsData) => {
     setSettings(next)
-    applyAutomaticPrices(next, { season, demand, inventory, sensitivity })
+    applyAutomaticPrices(next)
   }
 
   const setPrice = (p: Product) => {
@@ -345,7 +341,7 @@ function App() {
             : i
         )
       }
-      return [...prev, { product, quantity }]
+      return [...prev, { product, quantity: Math.min(product.stock, quantity) }]
     })
     setToast(`Đã thêm “${product.name}” vào giỏ hàng`)
   }
@@ -375,6 +371,18 @@ function App() {
     })
   }
 
+  // Cart lines with the current price and stock
+  const liveCart = cart.flatMap((i) => {
+    const product = items.find((p) => p.id === i.product.id)
+    return product && product.status === 'Đang bán' && product.stock > 0
+      ? [{ product, quantity: Math.min(product.stock, i.quantity) }]
+      : []
+  })
+
+  const myOrders = orders.filter((o) =>
+    currentUser ? (o.accountEmail ?? o.email) === currentUser.email : guestOrderIds.includes(o.id)
+  )
+
   // Checkout & Order Placement
   const handleStartCheckout = (appliedVoucher: typeof vouchers[0] | null) => {
     setCheckoutVoucher(appliedVoucher)
@@ -382,9 +390,32 @@ function App() {
     setIsCheckoutOpen(true)
   }
 
+  const closeCheckout = () => {
+    setIsCheckoutOpen(false)
+    setBuyNowItem(null)
+    setCheckoutVoucher(null)
+  }
+
+  const handleUpdateOrderStatus = (orderId: string, status: Order['status']) => {
+    const order = orders.find((o) => o.id === orderId)
+    if (!order) return
+    const cancelled = Number(status === 'Đã hủy') - Number(order.status === 'Đã hủy')
+    if (cancelled !== 0) {
+      setItems((prev) =>
+        prev.map((p) => {
+          const line = order.items.find((i) => i.product.id === p.id)
+          return line ? { ...p, stock: Math.max(0, p.stock + cancelled * line.quantity) } : p
+        })
+      )
+    }
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status } : o)))
+    setToast(`Đã cập nhật đơn ${orderId} sang trạng thái “${status}”`)
+  }
+
   const handlePlaceOrder = (order: Order) => {
     // 1. Add order to orders state
-    setOrders((prev) => [order, ...prev])
+    setOrders((prev) => [{ ...order, accountEmail: currentUser?.email }, ...prev])
+    if (!currentUser) setGuestOrderIds((prev) => [...prev, order.id])
     // 2. Deduct product stock in items
     setItems((prev) =>
       prev.map((p) => {
@@ -396,8 +427,8 @@ function App() {
       })
     )
     // 3. Clear cart
-    setCart([])
-    setIsCheckoutOpen(false)
+    if (!buyNowItem) setCart([])
+    closeCheckout()
     setLastPlacedOrder(order)
     setToast(`Đặt hàng thành công! Mã đơn: ${order.id}`)
   }
@@ -421,7 +452,8 @@ function App() {
 
   // Quick buy now
   const handleBuyNow = (product: Product, quantity = 1) => {
-    handleAddToCart(product, quantity)
+    setBuyNowItem({ product, quantity })
+    setCheckoutVoucher(null)
     setDetailProduct(null)
     setIsCheckoutOpen(true)
   }
@@ -432,7 +464,8 @@ function App() {
   // VIEW MODE: CLIENT (CUSTOMER PORTAL)
   // =========================================================================
   if (viewMode === 'client') {
-    const wishlistProducts = items.filter((p) => wishlist.includes(p.id))
+    const visibleItems = items.filter((p) => p.status === 'Đang bán')
+    const wishlistProducts = visibleItems.filter((p) => wishlist.includes(p.id))
 
     return (
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -440,8 +473,8 @@ function App() {
         <ClientHeader
           currentPage={clientPage}
           setCurrentPage={setClientPage}
-          cartCount={cart.reduce((sum, item) => sum + item.quantity, 0)}
-          wishlistCount={wishlist.length}
+          cartCount={liveCart.reduce((sum, item) => sum + item.quantity, 0)}
+          wishlistCount={wishlistProducts.length}
           openCart={() => setIsCartOpen(true)}
           openWishlist={() => setIsWishlistOpen(true)}
           openAuth={() => setIsAuthOpen(true)}
@@ -460,7 +493,7 @@ function App() {
         <main className="client-main" style={{ flex: 1, width: '100%' }}>
           {clientPage === 'home' && (
             <StoreHome
-              products={items}
+              products={visibleItems}
               selectedCategory={clientCategory}
               setSelectedCategory={setClientCategory}
               onQuickView={(p) => setDetailProduct(p)}
@@ -473,7 +506,7 @@ function App() {
 
           {clientPage === 'catalog' && (
             <StoreCatalog
-              products={items}
+              products={visibleItems}
               searchQuery={clientSearchQuery}
               setSearchQuery={setClientSearchQuery}
               onQuickView={(p) => setDetailProduct(p)}
@@ -486,7 +519,7 @@ function App() {
 
           {clientPage === 'bestsellers' && (
             <StoreCatalog
-              products={items.filter((p) => p.badge === 'Bán chạy' || p.current < p.base || p.stock < 15)}
+              products={visibleItems.filter((p) => p.badge === 'Bán chạy' || p.badge === 'Hot')}
               searchQuery={clientSearchQuery}
               setSearchQuery={setClientSearchQuery}
               onQuickView={(p) => setDetailProduct(p)}
@@ -520,7 +553,7 @@ function App() {
               </div>
 
               <StoreCatalog
-                products={items}
+                products={visibleItems}
                 searchQuery={clientSearchQuery}
                 setSearchQuery={setClientSearchQuery}
                 onQuickView={(p) => setDetailProduct(p)}
@@ -542,36 +575,44 @@ function App() {
         {/* Client Modals & Drawers */}
         {detailProduct && (
           <ProductDetailModal
+            key={detailProduct.id}
             product={detailProduct}
             onClose={() => setDetailProduct(null)}
-            onAddToCart={(p, qty) => handleAddToCart(p, qty)}
+            onAddToCart={(p, qty) => {
+              handleAddToCart(p, qty)
+              setDetailProduct(null)
+            }}
             onBuyNow={handleBuyNow}
             isWishlisted={wishlist.includes(detailProduct.id)}
             onToggleWishlist={handleToggleWishlist}
             reviews={reviews}
             onAddReview={handleAddReview}
-            relatedProducts={items.filter((p) => p.category === detailProduct.category && p.id !== detailProduct.id)}
+            relatedProducts={visibleItems.filter((p) => p.category === detailProduct.category && p.id !== detailProduct.id)}
             onSelectProduct={(p) => setDetailProduct(p)}
           />
         )}
 
         <CartDrawer
+          key={orders.length}
           isOpen={isCartOpen}
+          isFirstOrder={myOrders.length === 0}
           onClose={() => setIsCartOpen(false)}
-          items={cart}
+          items={liveCart}
           onUpdateQty={handleUpdateCartQty}
           onRemoveItem={handleRemoveCartItem}
           onCheckout={handleStartCheckout}
         />
 
-        <CheckoutModal
-          isOpen={isCheckoutOpen}
-          onClose={() => setIsCheckoutOpen(false)}
-          items={cart}
-          voucher={checkoutVoucher}
-          user={currentUser}
-          onPlaceOrder={handlePlaceOrder}
-        />
+        {isCheckoutOpen && (
+          <CheckoutModal
+            isOpen
+            onClose={closeCheckout}
+            items={buyNowItem ? [buyNowItem] : liveCart}
+            voucher={checkoutVoucher}
+            user={currentUser}
+            onPlaceOrder={handlePlaceOrder}
+          />
+        )}
 
         <OrderSuccessModal
           order={lastPlacedOrder}
@@ -591,7 +632,7 @@ function App() {
         <UserOrdersModal
           isOpen={isOrdersOpen}
           onClose={() => setIsOrdersOpen(false)}
-          orders={orders}
+          orders={myOrders}
           onAddToCart={(p) => handleAddToCart(p, 1)}
         />
 
@@ -834,12 +875,7 @@ function App() {
           {page === 'orders' && (
             <AdminOrdersView
               orders={orders}
-              onUpdateStatus={(orderId, status) => {
-                setOrders((prev) =>
-                  prev.map((o) => (o.id === orderId ? { ...o, status } : o))
-                )
-                setToast(`Đã cập nhật đơn ${orderId} sang trạng thái “${status}”`)
-              }}
+              onUpdateStatus={handleUpdateOrderStatus}
             />
           )}
 
@@ -871,6 +907,7 @@ function App() {
               tab={tab}
               setTab={setTab}
               suggested={suggested}
+              recommendations={recommendations}
               apply={setPrice}
               season={season}
               setSeason={(value) => updateFactors({ season: value })}
@@ -1394,12 +1431,16 @@ function AdminOrdersView({
                             ? '#fff2db'
                             : o.status === 'Đang giao'
                             ? '#e1effc'
+                            : o.status === 'Đã hủy'
+                            ? '#fbe6e3'
                             : '#e4f5e2',
                         color:
                           o.status === 'Chờ xác nhận'
                             ? '#9c6c1f'
                             : o.status === 'Đang giao'
                             ? '#1f649c'
+                            : o.status === 'Đã hủy'
+                            ? '#b03a2e'
                             : '#276f23',
                       }}
                     >
@@ -1720,6 +1761,7 @@ function Pricing(props: {
   tab: string
   setTab: (s: string) => void
   suggested: (p: Product) => number
+  recommendations: Record<string, Recommendation>
   apply: (p: Product) => void
   season: number
   setSeason: (v: number) => void
@@ -1732,6 +1774,8 @@ function Pricing(props: {
   toast: (s: string) => void
 }) {
   const { products, tab, setTab } = props
+  const avgChange =
+    products.reduce((sum, p) => sum + (props.suggested(p) / p.current - 1) * 100, 0) / (products.length || 1)
   return (
     <>
       <Heading
@@ -1771,7 +1815,7 @@ function Pricing(props: {
             </div>
             <div className="pricing-overview-stat">
               <span>THAY ĐỔI ĐỀ XUẤT TRUNG BÌNH</span>
-              <b>+6,8%</b>
+              <b>{`${avgChange > 0 ? '+' : ''}${avgChange.toFixed(1).replace('.', ',')}%`}</b>
               <small>so với giá hiện tại</small>
             </div>
             <Sprout className="pricing-sprout" size={58} />
@@ -1795,14 +1839,17 @@ function Pricing(props: {
                     <th>GIÁ HIỆN TẠI</th>
                     <th>GIÁ ĐỀ XUẤT</th>
                     <th>THAY ĐỔI</th>
-                    <th>LÝ DO CHÍNH</th>
+                    <th>CO GIÃN</th>
+                    <th>CẦU/NGÀY</th>
+                    <th>NHẬP/NGÀY</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
-                  {products.map((p, i) => {
+                  {products.map((p) => {
                     const next = props.suggested(p),
-                      pct = (next / p.current - 1) * 100
+                      pct = (next / p.current - 1) * 100,
+                      rec = props.recommendations[p.id]
                     return (
                       <tr key={p.id}>
                         <td>
@@ -1825,12 +1872,9 @@ function Pricing(props: {
                             {pct.toFixed(1)}%
                           </span>
                         </td>
-                        <td>
-                          <span className="reason-label">
-                            <i />
-                            {i % 2 ? 'Nhu cầu tăng' : 'Mùa vụ & tồn kho'}
-                          </span>
-                        </td>
+                        <td>{rec ? rec.elasticity.toFixed(2) : '–'}</td>
+                        <td>{rec ? Math.round(rec.expected_demand) : '–'}</td>
+                        <td>{rec ? rec.order_qty : '–'}</td>
                         <td>
                           <button
                             className="apply-button"
@@ -2698,6 +2742,7 @@ function ProductModal({
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     save({
+      ...product,
       id: id.trim() || `SM-${Date.now().toString().slice(-6)}`,
       name,
       category: cat,
@@ -2706,7 +2751,6 @@ function ProductModal({
       current,
       stock,
       status,
-      description: product?.description,
       rating: product?.rating ?? 4.8,
       reviewCount: product?.reviewCount ?? 15,
     })

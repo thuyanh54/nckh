@@ -134,6 +134,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <input
                   required
                   placeholder="0912 345 678"
+                  pattern="0([0-9] ?){9}"
+                  title="Số điện thoại gồm 10 chữ số, bắt đầu bằng 0"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                 />

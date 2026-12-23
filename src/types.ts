@@ -54,6 +54,7 @@ export interface Order {
   customerName: string
   phone: string
   email: string
+  accountEmail?: string
   address: string
   notes?: string
   paymentMethod: 'cod' | 'vietqr' | 'momo'

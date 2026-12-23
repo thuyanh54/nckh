@@ -5,6 +5,7 @@ import { money, vouchers } from '../../data/mockData'
 
 interface CartDrawerProps {
   isOpen: boolean
+  isFirstOrder: boolean
   onClose: () => void
   items: CartItem[]
   onUpdateQty: (productId: string, quantity: number) => void
@@ -14,6 +15,7 @@ interface CartDrawerProps {
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({
   isOpen,
+  isFirstOrder,
   onClose,
   items,
   onUpdateQty,
@@ -42,7 +44,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const handleApplyVoucher = () => {
     setVoucherError('')
     const found = vouchers.find((v) => v.code.toUpperCase() === voucherCode.trim().toUpperCase())
-    if (found) {
+    if (found?.code === 'WELCOME10' && !isFirstOrder) {
+      setVoucherError('Mã này chỉ dùng cho đơn hàng đầu tiên')
+    } else if (found) {
       setAppliedVoucher(found)
     } else {
       setVoucherError('Mã ưu đãi không hợp lệ. Thử mã: NCKH2026, FREESHIP')

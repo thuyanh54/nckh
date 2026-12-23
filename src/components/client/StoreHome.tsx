@@ -39,7 +39,7 @@ export const StoreHome: React.FC<StoreHomeProps> = ({
 
   // Bestsellers
   const bestsellers = products
-    .filter((p) => p.stock > 0 && (p.badge === 'Bán chạy' || p.current < p.base || p.stock < 15))
+    .filter((p) => p.stock > 0 && (p.badge === 'Bán chạy' || p.badge === 'Hot'))
     .slice(0, 4)
 
   // Filtered products for main catalog grid
