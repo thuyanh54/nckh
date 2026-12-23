@@ -1549,3 +1549,55 @@
     text-align: center;
   }
 }
+
+/* Add to cart / wishlist notice */
+.add-notice-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.add-notice-card {
+  width: min(260px, calc(100vw - 48px));
+  padding: 16px;
+  border: 1px solid #ded9cb;
+  border-radius: 14px;
+  background: #fffefa;
+  box-shadow: 0 24px 70px rgba(20, 32, 23, 0.28);
+  text-align: center;
+  animation: add-notice-in 0.22s ease-out;
+}
+.add-notice-card img {
+  width: 100%;
+  height: 180px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.add-notice-card b {
+  display: block;
+  margin-top: 6px;
+  color: var(--ink);
+  font-size: 15px;
+}
+.add-notice-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.add-notice-label.cart {
+  color: #286747;
+}
+.add-notice-label.wishlist {
+  color: #d94b4b;
+}
+@keyframes add-notice-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}

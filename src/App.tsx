@@ -87,6 +87,8 @@ import { AuthModal } from './components/client/AuthModal'
 import { UserOrdersModal } from './components/client/UserOrdersModal'
 import { WishlistModal } from './components/client/WishlistModal'
 import { ClientFooter } from './components/client/ClientFooter'
+import { AddNotice } from './components/client/AddNotice'
+import type { AddNoticeData } from './components/client/AddNotice'
 
 const nav: { id: Page; label: string; icon: typeof House }[] = [
   { id: 'overview', label: 'Tổng quan', icon: House },
@@ -199,6 +201,7 @@ function App() {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false)
   const [checkoutVoucher, setCheckoutVoucher] = useState<typeof vouchers[0] | null>(null)
   const [lastPlacedOrder, setLastPlacedOrder] = useState<Order | null>(null)
+  const [addNotice, setAddNotice] = useState<AddNoticeData | null>(null)
   const [buyNowItem, setBuyNowItem] = useState<CartItem | null>(null)
   const [guestOrderIds, setGuestOrderIds] = useState<string[]>([])
   const [isAuthOpen, setIsAuthOpen] = useState(false)
@@ -343,7 +346,7 @@ function App() {
       }
       return [...prev, { product, quantity: Math.min(product.stock, quantity) }]
     })
-    setToast(`Đã thêm “${product.name}” vào giỏ hàng`)
+    setAddNotice({ id: Date.now(), product, target: 'cart' })
   }
 
   const handleUpdateCartQty = (productId: string, quantity: number) => {
@@ -359,16 +362,13 @@ function App() {
 
   // Wishlist operations
   const handleToggleWishlist = (product: Product) => {
-    setWishlist((prev) => {
-      const exists = prev.includes(product.id)
-      if (exists) {
-        setToast(`Đã bỏ “${product.name}” khỏi yêu thích`)
-        return prev.filter((id) => id !== product.id)
-      } else {
-        setToast(`Đã thêm “${product.name}” vào yêu thích`)
-        return [...prev, product.id]
-      }
-    })
+    if (wishlist.includes(product.id)) {
+      setWishlist((prev) => prev.filter((id) => id !== product.id))
+      setToast(`Đã bỏ “${product.name}” khỏi yêu thích`)
+    } else {
+      setWishlist((prev) => [...prev, product.id])
+      setAddNotice({ id: Date.now(), product, target: 'wishlist' })
+    }
   }
 
   // Cart lines with the current price and stock
@@ -643,6 +643,8 @@ function App() {
           onAddToCart={(p) => handleAddToCart(p, 1)}
           onRemoveWishlist={handleToggleWishlist}
         />
+
+        {addNotice && <AddNotice key={addNotice.id} notice={addNotice} setNotice={setAddNotice} />}
 
         {toast && (
           <div className="toast">

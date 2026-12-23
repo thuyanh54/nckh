@@ -133,6 +133,7 @@ export const ClientHeader: React.FC<ClientHeaderProps> = ({
             <button
               className="client-action-btn"
               onClick={openWishlist}
+              data-fly-target="wishlist"
               title="Danh sách yêu thích"
             >
               <Heart size={18} />
@@ -145,6 +146,7 @@ export const ClientHeader: React.FC<ClientHeaderProps> = ({
             <button
               className="client-action-btn"
               onClick={openCart}
+              data-fly-target="cart"
               title="Giỏ hàng của bạn"
             >
               <ShoppingCart size={18} />
