@@ -1118,6 +1118,7 @@ function Overview({
         </div>
       </section>
 
+      <p className="economy-note">Dữ liệu minh họa, chưa tính từ đơn hàng thật.</p>
       <section className="metrics-grid">
         <Metric
           label="Doanh thu hôm nay"
@@ -1250,23 +1251,6 @@ function Overview({
             </div>
             <button onClick={() => go('pricing')}>
               Xem tất cả <ArrowRight size={14} />
-            </button>
-          </div>
-          <div className="recommend-card">
-            <img
-              src="https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=720&q=82"
-              alt="Sofa vải"
-            />
-            <div>
-              <b>Tăng giá nhẹ sofa vải</b>
-              <p>Dự báo tăng doanh thu 8–12%</p>
-            </div>
-            <button
-              className="round-arrow"
-              onClick={() => go('pricing')}
-              aria-label="Xem gợi ý sofa"
-            >
-              <ArrowRight size={15} />
             </button>
           </div>
           <div className="recommend-card">
@@ -1749,8 +1733,6 @@ function Products({
 
 const priceTabs = [
   'Quản lý giá',
-  'Quy tắc giá',
-  'Yếu tố mùa vụ',
   'Các yếu tố kinh tế',
   'Lịch sử điều chỉnh',
 ]
@@ -2250,7 +2232,7 @@ function Reports({
     <>
       <Heading
         title="Báo cáo"
-        description="Đọc hiệu quả vận hành và tác động của chiến lược giá."
+        description="Dữ liệu minh họa, chưa tính từ đơn hàng thật."
         action={
           <div className="report-actions">
             <label className="select-button">
@@ -2642,10 +2624,6 @@ function Help({
     [
       'Làm quen với định giá động',
       'ShopMart phân tích giá cơ sở, mùa vụ, nhu cầu và tồn kho để đề xuất giá. Bạn có thể xem lý do trong tab Quản lý giá.',
-    ],
-    [
-      'Thiết lập quy tắc giá',
-      'Mở Định giá động → Quy tắc giá. Điều chỉnh hệ số và xem giá mẫu thay đổi ngay trước khi áp dụng.',
     ],
     [
       'Quản lý sản phẩm',
